@@ -136,12 +136,14 @@ The i18n lint command reports existing non-blocking warnings; the original gener
 
 Intellectual Map is the existing application developed during the contest period. This submission adds the Relate integration, synchronization, path exploration, and bilingual interface to that codebase. OpenAI Codex significantly assisted implementation, tests, investigation, and documentation. Submission-mode extraction supports explicitly selected Anthropic, OpenAI, Gemini, or compatible APIs; judges supply their own provider keys. Optional hosted AI features retain their existing Gemini implementation. Third-party packages and their versions are recorded in both lockfiles.
 
-The project owner retains responsibility for the work and submission. Project-owned code is licensed under the [MIT License](LICENSE). Third-party dependencies retain their own licenses; see [dependency notices](THIRD_PARTY_NOTICES.md). A 1-minute-56-second English-captioned demo video has been prepared locally for owner review. Video hosting, public repository publication, and Devpost submission remain separate steps; none is claimed to be published.
+The project owner retains responsibility for the work and submission. Project-owned code is licensed under the [MIT License](LICENSE). Third-party dependencies retain their own licenses; see [dependency notices](THIRD_PARTY_NOTICES.md). The [1-minute-56-second English-captioned demo](https://youtu.be/gdM9hwNZ7VM) is available on YouTube as Unlisted. Devpost submission has not been completed.
 
-English is the default interface language for first-time visitors, including errors and the standalone demo. An explicitly saved English/Japanese preference is restored; the selector remains available. The demo video is planned with English UI and English explanation throughout.
+English is the default interface language for first-time visitors, including errors and the standalone demo. An explicitly saved English/Japanese preference is restored; the selector remains available. The demo video uses English UI and English captions throughout.
 
 ## Submission provenance and demo
 
 This standalone submission repository is prepared from development snapshot `ee4c2288e7d26596b8400c5cb370d33e2f88e638` (`submission/relate-hackathon`). Its initial history intentionally contains the reviewed source snapshot rather than the development repository's old download caches and local history. The original development repository is preserved. See [provenance](docs/submission-provenance.md).
 
-The approved demo is 1 minute 56 seconds, in English with burned-in captions and no audio. YouTube hosting is planned as **Unlisted**, but no video URL is supplied before upload approval. No public hosted application is required to run the local mode.
+Public source repository: [https://github.com/shelby835/intellectual-map-relate-hackathon](https://github.com/shelby835/intellectual-map-relate-hackathon).
+
+Watch the [approved demo on YouTube](https://youtu.be/gdM9hwNZ7VM) (Unlisted, 1:56, English burned-in captions, no audio). No public hosted application is required to run the local mode.
