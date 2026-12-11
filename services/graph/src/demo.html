@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Intellectual Map — Relate demo</title>
+<style>body{margin:0;background:#f6f4ee;color:#243c32;font:16px/1.7 system-ui,sans-serif}main{max-width:880px;margin:auto;padding:48px 24px}header{border-bottom:2px solid;padding-bottom:24px}h1{font-family:Georgia,serif;font-size:clamp(2rem,6vw,3.2rem);margin:12px 0}h2{font-size:1.2rem}form{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:32px 0}label{display:grid;gap:8px}select,button{min-height:44px;font:inherit;border:1px solid #6b7e70;border-radius:4px;padding:8px;background:white;color:inherit;max-width:100%}button{cursor:pointer;background:#204e3b;color:white}button:disabled{opacity:.6}button:focus-visible,select:focus-visible{outline:3px solid #9a6908;outline-offset:3px}.meta{color:#536258}.path{padding-left:24px}.path li{padding:12px 0}.path strong{font-size:1.15rem}.path p{margin:8px 0;border-left:2px solid #698271;padding-left:16px}.note{border-top:1px solid #bac4b6;margin-top:32px;padding-top:20px;font-size:.9rem}#error{color:#9c241e}@media(max-width:560px){form{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}</style></head>
+<body><main><header><label style="max-width:220px"><span>Language / 言語</span><select id="language"><option value="en">English</option><option value="ja">日本語</option></select></label><div>INTELLECTUAL MAP / RELATE DEMO</div><h1 data-text="heading">概念をつなぐ経路</h1><p data-text="intro">2つの概念の間にある、中間の概念と関係をたどります。</p></header>
+<form id="form"><label><span data-text="startLabel">始点</span><select id="start"></select></label><label><span data-text="endLabel">終点</span><select id="end"></select></label><label><span data-text="directionLabel">たどる向き</span><select id="direction"><option value="out">始点から出る関係</option><option value="in">始点に入る関係</option><option value="both">両方向</option></select></label><label><span data-text="hopsLabel">最大ホップ数</span><select id="hops"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select></label><button id="submit" data-text="submit">経路を探す</button></form>
+<p id="status" role="status" aria-live="polite"></p><p id="error" role="alert"></p><div id="result"></div>
+<p class="note" data-text="note">これは5概念・4関係だけの合成データです。学術的な関係の正しさを主張するものではありません。Relateの永続ファイルから実際に経路を取得します。</p></main>
+<script>
+const messages={
+ ja:{heading:'概念をつなぐ経路',intro:'2つの概念の間にある、中間の概念と関係をたどります。',startLabel:'始点',endLabel:'終点',directionLabel:'たどる向き',hopsLabel:'最大ホップ数',submit:'経路を探す',out:'始点から出る関係',in:'始点に入る関係',both:'両方向',names:['ウェーバー','合理化','官僚制','効率化','AI自動化'],note:'これは5概念・4関係だけの合成データです。学術的な関係の正しさを主張するものではありません。Relateの永続ファイルから実際に経路を取得します。',loading:'探索中…',found:n=>n+'ホップの経路が見つかりました。',missing:n=>n+'ホップ以内の経路は見つかりませんでした。',truncated:'探索上限に達しました。',asOf:'探索データ：',middle:'（中間概念）',relation:'接続の例',evidence:'動作説明のための合成データです。学術的主張の根拠ではありません。',failure:'探索を完了できませんでした。',timeout:'応答がありません。再度お試しください。'},
+ en:{heading:'Paths between ideas',intro:'Explore the intermediate concepts and relationships connecting two ideas.',startLabel:'Start concept',endLabel:'Destination concept',directionLabel:'Relationship direction',hopsLabel:'Maximum hops',submit:'Find a path',out:'Outgoing relationships',in:'Incoming relationships',both:'Both directions',names:['Weber','Rationalization','Bureaucracy','Efficiency','AI automation'],note:'Synthetic data: five concepts and four relationships. These connections are examples, not academic claims. Paths are queried from an actual persistent Relate store.',loading:'Searching…',found:n=>'Found a '+n+'-hop path.',missing:n=>'No path found within '+n+' hops.',truncated:'The search limit was reached.',asOf:'Snapshot as of: ',middle:' (intermediate concept)',relation:'Example connection',evidence:'Synthetic data for demonstrating behavior; not evidence for an academic claim.',failure:'The search could not be completed.',timeout:'No response. Please try again.'}
+};
+const el=id=>document.getElementById(id);
+const ids=messages.ja.names.map((_,i)=>'10000000-0000-4000-8000-'+String(i+1).padStart(12,'0'));
+let language='en', result=null, errorKey=null, loading=false;
+try { const saved=localStorage.getItem('intellectual-map-demo-language'); if(saved==='en'||saved==='ja') language=saved; } catch {}
+for(const key of ['start','end']) ids.forEach((id,i)=>el(key).add(new Option(messages.ja.names[i],id)));
+el('end').value=ids[4];
+function render(){
+ const t=messages[language];
+ document.documentElement.lang=language;
+ el('language').value=language;
+ document.querySelectorAll('[data-text]').forEach(node=>node.textContent=t[node.dataset.text]);
+ for(const key of ['start','end']) [...el(key).options].forEach((option,i)=>option.textContent=t.names[i]);
+ [...el('direction').options].forEach(option=>option.textContent=t[option.value]);
+ el('submit').disabled=loading;
+ el('status').textContent=loading?t.loading:result?(result.status==='found'?t.found(result.distance):result.status==='truncated'?t.truncated:t.missing(result.maxHops)):'';
+ el('error').textContent=errorKey?t[errorKey]:'';
+ el('result').replaceChildren();
+ if(!result)return;
+ const meta=document.createElement('p');meta.className='meta';meta.textContent=t.asOf+new Date(result.asOf).toLocaleString(language==='ja'?'ja-JP':'en-US');el('result').append(meta);
+ if(result.path.length){
+  const list=document.createElement('ol');list.className='path';
+  result.nodes.forEach((node,i)=>{
+   const li=document.createElement('li'),title=document.createElement('strong');
+   title.textContent=(t.names[ids.indexOf(node.id)]??node.name)+(i>0&&i<result.nodes.length-1?t.middle:'');li.append(title);
+   if(result.edges[i]){const p=document.createElement('p');p.textContent=t.relation+': '+t.evidence;li.append(p)}
+   list.append(li);
+  });el('result').append(list);
+ }
+}
+el('language').addEventListener('change',()=>{
+ language=el('language').value;
+ try {localStorage.setItem('intellectual-map-demo-language',language)} catch {}
+ render();
+});
+el('form').addEventListener('submit',async event=>{
+ event.preventDefault();loading=true;result=null;errorKey=null;render();
+ try{
+  const response=await fetch('/demo/explore',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(5000),body:JSON.stringify({operation:'path',startId:el('start').value,endId:el('end').value,direction:el('direction').value,maxHops:Number(el('hops').value)})});
+  if(!response.ok)throw Error('request_failed');
+  result=await response.json();
+ }catch(error){errorKey=error.name==='TimeoutError'?'timeout':'failure'}
+ finally{loading=false;render()}
+});
+render();
+</script></body></html>

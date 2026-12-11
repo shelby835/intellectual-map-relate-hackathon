@@ -1,0 +1,16 @@
+.explorer { margin-top: 20px; overflow-wrap: anywhere; }
+.explorer > p { line-height: 1.65; }
+.form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 20px 0; }
+.form label { display: grid; gap: 8px; min-width: 0; }
+.form select { width: 100%; min-width: 0; min-height: 44px; padding: 8px; font: inherit; background: var(--im-paper, white); color: inherit; border: 1px solid var(--im-rule, #68746c); border-radius: 4px; }
+.form button { min-height: 44px; justify-self: start; }
+.explorer button:focus-visible, .explorer select:focus-visible { outline: 3px solid var(--im-focus, #17694e); outline-offset: 3px; }
+.path { padding-inline-start: 24px; margin: 20px 0; }
+.path li { padding: 8px 0; }
+.path button { min-height: 44px; max-width: 100%; text-align: start; white-space: normal; }
+.path small { display: block; margin-top: 8px; }
+.relation { border-inline-start: 2px solid var(--im-rule, #68746c); margin: 12px 0 0 12px; padding-inline-start: 16px; }
+.relation p { margin: 6px 0; line-height: 1.65; white-space: pre-wrap; }
+.caption { font-size: .875rem; color: var(--im-muted, #536258); }
+.error { color: #9c241e; }
+@media (max-width: 600px) { .form { grid-template-columns: minmax(0, 1fr); } }

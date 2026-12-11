@@ -1,0 +1,16 @@
+# Runtime data and private snapshots must never be committed.
+**/node_modules/
+**/.env
+**/.env.local
+**/.env.*.local
+**/*.rl
+**/*.rl.*
+/data/
+/bench/graph/results/
+**/tsconfig.tsbuildinfo
+
+# Only this fixed synthetic graph is distributed for judges to inspect.
+!/examples/relate-demo/knowledge.rl
+
+# Dependency download caches are local artifacts.
+/.npm-cache/

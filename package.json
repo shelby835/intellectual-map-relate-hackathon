@@ -1,0 +1,9 @@
+{
+  "name": "intellectual-map-submission",
+  "private": true,
+  "scripts": {
+    "setup:submission": "node ops/relate/setup-local.mjs",
+    "start:local": "node ops/relate/start-local.mjs"
+  },
+  "license": "MIT"
+}

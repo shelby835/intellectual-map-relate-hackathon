@@ -1,0 +1,232 @@
+// Actual application components, isolated HTTP fixtures. Never writes hosted data or sends email.
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+
+const app = fileURLToPath(new URL('../../../app/', import.meta.url));
+const require = createRequire(resolve(app, 'package.json'));
+const { build } = require('esbuild');
+const ids = [1, 2, 3, 4].map(n => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`);
+const nodes = ['観測レンズ', '整理ノート', '比較テーブル', '仮説カード'].map((name, i) => ({ id: ids[i], name, description: '原文の説明', major_name: null, minor_name: null }));
+const edges = ids.slice(0, 3).map((id, i) => ({ id: `20000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, from_node_id: id, to_node_id: ids[i + 1], relation_type: '原文の関係', evidence: '原文の根拠' }));
+const source = { id: '30000000-0000-4000-8000-000000000001', title: 'テスト資料', type: 'note', created_at: '2026-12-11T00:00:00.000Z' };
+const extracted = { summary: '原文の要約', nodes: nodes.map(n => ({ name: n.name, description: n.description, evidence: '原文の根拠' })), edges: edges.map((e, i) => ({ from: nodes[i].name, to: nodes[i + 1].name, relation: e.relation_type, evidence: e.evidence })) };
+const sync = { mode: 'c2', status: 'current', appliedRevision: '15', observedRevision: '15', observedAt: '2026-12-11T00:00:00.000Z', lastSyncedAt: '2026-12-11T00:00:00.000Z' };
+const bundle = await build({
+  stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import {LanguageProvider} from './src/lib/i18n/provider'; import Dashboard from './src/app/dashboard/dashboard'; import LoginPage from './src/app/login/login-form'; import NotFound from './src/app/not-found'; import ErrorPage from './src/app/error'; import './src/app/globals.css'; const props=${JSON.stringify({ userId: '00000000-0000-4000-8000-000000000001', initialNodes: nodes, initialEdges: edges, initialSources: [source], initialCategories: [], sourceNodes: [{node_id:ids[0],source_id:source.id}], graphExplorerEnabled: true })};createRoot(document.getElementById('root')).render(<LanguageProvider>{location.pathname==='/login'?<LoginPage/>:location.pathname==='/404-fixture'?<NotFound/>:location.pathname==='/error-fixture'?<ErrorPage error={null} retry={()=>window.retryCount=(window.retryCount??0)+1}/>:<Dashboard {...props}/>}</LanguageProvider>);`, resolveDir: app, sourcefile: 'language-harness.tsx', loader: 'tsx' },
+  bundle: true, write: false, outfile: 'bundle.js', jsx: 'automatic', alias: { '@': resolve(app, 'src') },
+  plugins: [{ name: 'no-real-auth', setup(build) {
+    build.onResolve({ filter: /^@\/lib\/supabase\/client$/ }, () => ({ path: 'auth-fixture', namespace: 'fixture' }));
+    build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `export function createClient(){return {auth:{signInWithOtp:async()=>{await new Promise(r=>setTimeout(r,400));return {error:null}},signOut:async()=>({error:null})}}}` }));
+  } }],
+});
+const js = bundle.outputFiles.find(f => f.path.endsWith('.js')).text;
+const css = bundle.outputFiles.find(f => f.path.endsWith('.css'))?.text ?? '';
+const server = createServer((req, res) => {
+  if (req.url === '/bundle.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(js); }
+  else if (req.url === '/bundle.css') { res.writeHead(200, { 'Content-Type': 'text/css' }); res.end(css); }
+  else { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/bundle.css"><div id="root"></div><script src="/bundle.js"></script></html>'); }
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+let browser;
+const errors = [], approved = [], searches = [];
+const output = resolve(process.env.GRAPH_SCREENSHOT_DIR ?? '../../data/screenshots');
+try {
+  await mkdir(output, { recursive: true });
+  browser = await chromium.launch({ headless: true, channel: 'msedge' });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  page.on('pageerror', error => errors.push(error.message));
+  let rejectSearch = false, syncMode = 'current';
+  let learningItems = ['open', 'done', 'dismissed'].map((status,i)=>({id:'learning-'+i,title:'原文の学習項目'+i,question:'原文の問い',reason:'原文の理由',status,created_at:'2026-12-11T00:00:00.000Z'}));
+  const learningWrites = [], connectionWrites = [];
+  await page.route('**/api/**', async route => {
+    const req = route.request(), path = new URL(req.url()).pathname;
+    let data = {}, status = 200;
+    if (path === '/api/sources') data = { source: { ...source, id: '30000000-0000-4000-8000-000000000002' } };
+    if (path === '/api/extract') data = { jobId: 'test-job', result: extracted };
+    if (path === '/api/approve') { approved.push(req.postDataJSON()); data = { ok: true }; }
+    if (path === '/api/learning') {
+      if(req.method()==='POST') data={items:[{id:'generated',title:'追加の原文',question:'原文の問い',reason:'原文の理由',status:'open',created_at:'2026-12-11T00:00:00.000Z'}]};
+      else if(req.method()==='PATCH'){const body=req.postDataJSON();learningWrites.push(body);learningItems=learningItems.map(item=>item.id===body.id?{...item,status:body.status}:item);data={ok:true};}
+      else data={profile:{sourceCount:1,nodeCount:4,edgeCount:3,categories:[{name:'原文のテーマ',count:4}]},items:learningItems};
+    }
+    if (path === '/api/connections') data={jobId:'connection-fixture',result:{summary:'原文の関係要約',suggestions:[{from:nodes[0].name,to:nodes[3].name,relation:'原文の提案',reason:'原文の理由'},{from:nodes[1].name,to:nodes[3].name,relation:'別の原文の提案',reason:'原文の理由'}]}};
+    if (path === '/api/connections/approve') {connectionWrites.push(req.postDataJSON());data={ok:true};}
+    if (path.startsWith('/api/sources/')) data={source:{...source,url:'https://example.invalid'},notes:[{content:'資料本文の原文'}],nodes,edges:edges.map((e,i)=>({...e,from_name:nodes[i].name,to_name:nodes[i+1].name}))};
+    if (path === '/api/graph/status') data = { ...sync, status: syncMode };
+    if (path === '/api/graph/explore') {
+      searches.push(req.postDataJSON());
+      if (rejectSearch) { status = 503; data = { error: '現在、経路探索を利用できません。資料の登録・保存は引き続き利用できます。' }; }
+      else data = { backend: 'relate', generation: 'test', hash: 'a'.repeat(64), asOf: '2026-12-11T00:00:00.000Z', nodeCount: 4, edgeCount: 3, status: 'found', truncated: false, maxHops: 5, direction: 'out', nodes, edges, path: ids, pathEdgeIds: edges.map(e => e.id), distance: 3, exhausted: false, sync };
+    }
+    await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const language = page.getByLabel('Language / 言語');
+  await page.goto(base + '/login');
+  assert.equal(await language.inputValue(), 'en');
+  await page.getByLabel('Email address').waitFor();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  await language.selectOption('ja');
+  await page.getByLabel('メールアドレス').fill('fixture@example.invalid');
+  await language.selectOption('en');
+  assert.equal(await page.getByLabel('Email address').inputValue(), 'fixture@example.invalid');
+  await page.getByRole('button', { name: 'Send sign-in link' }).click();
+  await language.selectOption('ja');
+  await page.getByText('ログインリンクをメールへ送りました。').waitFor();
+  await page.reload();
+  assert.equal(await language.inputValue(), 'ja');
+  await language.selectOption('en');
+  await page.goto(base + '/dashboard');
+  await page.getByLabel('Title', { exact: true }).fill('入力中の資料');
+  await page.getByLabel('Notes (optional)').fill('原文を保存');
+  await page.locator('input[name=file]').setInputFiles({ name: 'memo.pdf', mimeType: 'application/pdf', buffer: Buffer.from('original') });
+  await language.selectOption('ja');
+  assert.equal(await page.getByLabel('タイトル', { exact: true }).inputValue(), '入力中の資料');
+  assert.equal(await page.locator('input[name=file]').evaluate(el => el.files[0].name), 'memo.pdf');
+  await language.selectOption('en');
+  await page.getByRole('button', { name: 'Save source', exact: true }).click();
+  await page.getByText('Source saved.', { exact: true }).waitFor();
+  await page.locator('.app-sidebar nav button').filter({ hasText: 'Archive' }).click();
+  await page.getByRole('button', { name: 'Extract with AI' }).first().click();
+  await page.getByRole('heading', { name: 'AI extraction suggestions' }).waitFor();
+  await page.getByLabel('Concept description', { exact: true }).first().fill('編集した原文');
+  const candidate = page.locator('.review');
+  await candidate.getByRole('button', { name: 'Exclude suggestion' }).first().click();
+  await language.selectOption('ja');
+  assert.equal(await page.getByLabel('概念の説明', { exact: true }).first().inputValue(), '編集した原文');
+  assert.equal(await candidate.locator('input[type=checkbox]').first().isChecked(), false);
+  await language.selectOption('en');
+  await candidate.getByRole('button', { name: 'Include suggestion' }).first().click();
+  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}), candidate.getByRole('button', { name: 'Approve selected suggestions' }).click()]);
+  assert.equal(approved.length, 1);
+  assert.equal(approved[0].result.nodes[0].description, '編集した原文');
+  await page.locator('.app-sidebar nav button').filter({ hasText: 'Knowledge Map' }).click();
+  const graph = page.locator('section[aria-labelledby="graph-explorer-title"]');
+  await graph.getByText(/Automatic sync: Up to date/).waitFor();
+  await graph.getByLabel('Destination', { exact: true }).selectOption(ids[3]);
+  await graph.getByRole('button', { name: 'Find a path', exact: true }).click();
+  await graph.getByText('Found a 3-hop path.', { exact: true }).waitFor();
+  await language.selectOption('ja');
+  await graph.getByText('3ホップの経路が見つかりました。', { exact: true }).waitFor();
+  assert.equal(await graph.getByLabel('終点', { exact: true }).inputValue(), ids[3]);
+  assert.equal(await graph.locator('ol li').count(), 4);
+  assert.match(await graph.locator('ol').innerText(), /原文の根拠/);
+  await language.selectOption('en');
+  await graph.getByRole('button', { name: 'Highlight path on the map' }).click();
+  await graph.screenshot({ path: resolve(output, 'app-language-english.png') });
+  syncMode = 'paused';
+  await graph.getByText(/Automatic sync: Stopped/).waitFor();
+  rejectSearch = true;
+  await graph.getByRole('button', { name: 'Find a path', exact: true }).click();
+  await graph.getByRole('alert').filter({ hasText: 'Path search is unavailable.' }).waitFor();
+  await language.selectOption('ja');
+  await graph.getByRole('alert').filter({ hasText: '現在、経路探索を利用できません。' }).waitFor();
+  await language.selectOption('en');
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.screenshot({ path: resolve(output, 'app-language-mobile.png'), fullPage: true });
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  assert.equal(searches[0].startId, ids[0]);
+  assert.equal(searches[0].endId, ids[3]);
+  await page.setViewportSize({width:1280,height:1000});
+  rejectSearch=false;
+  await page.getByRole('button',{name:'How to use the map',exact:true}).click();
+  await page.getByRole('list',{name:'Relationship colors and motion',exact:true}).waitFor();
+  await language.selectOption('ja');
+  await page.getByRole('button',{name:'マップの見方',exact:true}).click();
+  await page.getByRole('list',{name:'関係の色と動き',exact:true}).waitFor();
+  await language.selectOption('en');
+  await page.getByRole('button',{name:'How to use the map',exact:true}).click();
+  await page.getByRole('button',{name:'Close help',exact:true}).click();
+  await page.getByRole('button',{name:'Relationship filters',exact:true}).click();
+  const filter=page.locator('.map-filter-panel');
+  await filter.getByRole('button',{name:'Show secondary relationships',exact:true}).click();
+  await language.selectOption('ja');
+  await filter.getByRole('button',{name:'補助関係を隠す',exact:true}).waitFor();
+  await language.selectOption('en');
+  await page.locator('.app-sidebar nav button').filter({hasText:'Archive'}).click();
+  await page.getByRole('heading',{name:'Learning list',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Completed learning items',exact:true}).waitFor();
+  await language.selectOption('ja');
+  await page.getByRole('heading',{name:'学習リスト',exact:true}).waitFor();
+  await language.selectOption('en');
+  const learning=page.locator('.learning-review--archive');
+  await learning.getByRole('button',{name:'Done',exact:true}).first().click();
+  assert.equal(learningWrites.at(-1).status,'done');
+  await learning.getByRole('button',{name:'Mark as open',exact:true}).first().click();
+  assert.equal(learningWrites.at(-1).status,'open');
+  await learning.getByRole('button',{name:'Suggest what to explore next',exact:true}).click();
+  await learning.getByText('Learning items added.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Details',exact:true}).first().click();
+  const detail=page.getByRole('dialog',{name:'Source details'});
+  await detail.getByText('資料本文の原文',{exact:true}).waitFor();
+  await language.selectOption('ja');
+  await page.getByRole('dialog',{name:'資料の詳細'}).waitFor();
+  await language.selectOption('en');
+  await detail.getByRole('button',{name:'Close details',exact:true}).click();
+  page.once('dialog',async dialog=>{assert.match(dialog.message(),/^Delete/);assert.match(dialog.message(),/テスト資料/);await dialog.dismiss();});
+  await page.getByRole('button',{name:'Delete',exact:true}).first().click();
+  page.once('dialog',async dialog=>{assert.equal(dialog.message(),'Rename source');await dialog.dismiss();});
+  await page.getByRole('button',{name:'Rename',exact:true}).first().click();
+  await page.locator('.app-sidebar nav button').filter({hasText:'Profile'}).click();
+  const profile=page.getByRole('region',{name:'Intellectual profile collection'});
+  await profile.getByLabel('Collection title',{exact:true}).waitFor();
+  assert.equal(await profile.getByLabel('Collection title',{exact:true}).inputValue(),'Contours of Knowledge');
+  await language.selectOption('ja');
+  assert.equal(await page.getByLabel('作品タイトル',{exact:true}).inputValue(),'知の輪郭');
+  await language.selectOption('en');
+  await profile.getByLabel('Collection title',{exact:true}).fill('私の作品');
+  await profile.getByRole('checkbox',{name:nodes[0].name,exact:true}).check();
+  await language.selectOption('ja');
+  assert.equal(await page.getByLabel('作品タイトル',{exact:true}).inputValue(),'私の作品');
+  await language.selectOption('en');
+  assert.equal(await profile.getByRole('checkbox',{name:nodes[0].name,exact:true}).isChecked(),true);
+  await profile.getByRole('button',{name:'Cabinet of Ideas',exact:true}).click();
+  await profile.getByText('Why this motif was chosen',{exact:true}).waitFor();
+  await profile.getByText('原文の説明',{exact:true}).waitFor();
+  await profile.getByText('テスト資料',{exact:true}).waitFor();
+  await profile.screenshot({path:resolve(output,'app-cabinet-english.png')});
+  await profile.getByRole('button',{name:'Intellectual Lookbook',exact:true}).click();
+  await profile.getByRole('checkbox',{name:nodes[1].name,exact:true}).check();
+  await profile.getByRole('button',{name:'Move '+nodes[1].name+' earlier',exact:true}).click();
+  await profile.screenshot({path:resolve(output,'app-profile-english.png')});
+  await page.reload();
+  await page.getByLabel('Collection title',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Collection title',{exact:true}).inputValue(),'私の作品');
+  await page.locator('.app-sidebar nav button').filter({hasText:'Knowledge Map'}).click();
+  const connections=page.locator('.connection-review');
+  await connections.getByRole('button',{name:'Suggest connections with AI',exact:true}).click();
+  await connections.getByText('原文の関係要約',{exact:true}).waitFor();
+  await connections.getByRole('button',{name:'Exclude suggestion',exact:true}).first().click();
+  await language.selectOption('ja');
+  await connections.getByRole('button',{name:'候補に戻す',exact:true}).waitFor();
+  await language.selectOption('en');
+  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}), connections.getByRole('button',{name:'Approve remaining suggestions',exact:true}).click()]);
+  assert.equal(connectionWrites[0].result.suggestions.length,1);
+  assert.equal(connectionWrites[0].result.suggestions[0].relation,'別の原文の提案');
+  await page.goto(base+'/404-fixture');
+  await page.getByRole('heading',{name:'Page not found',exact:true}).waitFor();
+  await language.selectOption('ja');
+  await page.getByRole('heading',{name:'ページが見つかりません',exact:true}).waitFor();
+  await language.selectOption('en');
+  await page.goto(base+'/error-fixture');
+  await page.getByRole('heading',{name:'Something went wrong',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Try again',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.retryCount),1);
+  await language.selectOption('ja');
+  await page.getByRole('button',{name:'再試行',exact:true}).waitFor();
+  await language.selectOption('en');
+  const blocked = await browser.newPage();
+  await blocked.addInitScript(() => { Storage.prototype.getItem = () => { throw Error('blocked'); }; Storage.prototype.setItem = () => { throw Error('blocked'); }; });
+  await blocked.goto(base + '/login');
+  await blocked.getByLabel('Language / 言語').selectOption('en');
+  await blocked.getByRole('button', { name: 'Send sign-in link' }).waitFor();
+  await blocked.close();
+  assert.deepEqual(errors, []);
+  console.log(JSON.stringify({ passed: ['login and message switching', 'reload/navigation language persistence', 'source inputs and attachment preserved', 'registration/extraction/approval UI flow', 'candidate edits and inclusion preserved', 'original content and submitted payload preserved', 'graph selections/results preserved', 'C2 current/paused localization', 'localized API errors', 'path highlighting', 'mobile reflow', 'document language', 'switching while login request is pending', 'storage-disabled switching', 'map help and filters', 'learning list actions', 'source detail and dialogs', 'profile default/custom titles', 'lookbook selection/order persistence', 'cabinet motif and sources', 'connection suggestion approval', '404/error/retry screens', 'no browser errors'], fixtures: true, screenshots: output }));
+} finally { await browser?.close(); await new Promise(done => server.close(done)); }

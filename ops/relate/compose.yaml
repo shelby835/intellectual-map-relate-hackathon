@@ -1,0 +1,20 @@
+services:
+  graph:
+    build: ../../services/graph
+    ports:
+      - "127.0.0.1:7475:7475"
+    environment:
+      GRAPH_STORE: /data/graph.rl
+      GRAPH_USER_ID: ${GRAPH_USER_ID:?Set GRAPH_USER_ID}
+      GRAPH_SERVICE_TOKEN: ${GRAPH_SERVICE_TOKEN:?Set GRAPH_SERVICE_TOKEN}
+    volumes:
+      - ../../data:/data:ro
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 64
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

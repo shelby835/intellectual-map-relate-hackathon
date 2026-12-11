@@ -1,0 +1,24 @@
+services:
+  graph:
+    build: ../../services/graph
+    ports:
+      - "127.0.0.1:7475:7475"
+    environment:
+      GRAPH_MODE: sync
+      GRAPH_STORE: /data/graph
+      GRAPH_USER_ID: ${GRAPH_USER_ID:?Set GRAPH_USER_ID}
+      GRAPH_SERVICE_TOKEN: ${GRAPH_SERVICE_TOKEN:?Set GRAPH_SERVICE_TOKEN}
+      GRAPH_DATABASE_URL: ${GRAPH_DATABASE_URL:?Set a staging database URL}
+      GRAPH_DEMO_ENABLED: "false"
+    volumes:
+      - ../../data/c2:/data
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 64
+    stop_grace_period: 75s
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

@@ -1,0 +1,28 @@
+{
+  "name": "intellectual-map-graph",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "c2:check": "node src/c2-preflight.mjs",
+    "start": "node src/server.mjs",
+    "import": "node src/import.mjs",
+    "test": "node --test test/*.test.mjs",
+    "smoke": "node test/native-smoke.mjs",
+    "bench": "node ../../bench/graph/run.mjs",
+    "test:app-language": "node test/app-language-browser.mjs",
+    "start:submission": "node --env-file=.env.submission.local src/server.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@relate/relate": "1.5.0",
+    "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "playwright-core": "1.56.1"
+  },
+  "license": "MIT"
+}

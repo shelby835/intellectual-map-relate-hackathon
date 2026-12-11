@@ -1,0 +1,41 @@
+{
+  "name": "intellectual-map",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "lint:graph": "eslint --config eslint.graph.config.mjs src/app/api/graph src/lib/graph src/app/dashboard/graph-explorer.tsx tests vitest.config.ts",
+    "lint:i18n": "eslint --config eslint.graph.config.mjs src/lib/i18n src/app/login src/app/dashboard src/app/error.tsx src/app/global-error.tsx src/app/not-found.tsx tests/i18n-coverage.test.ts",
+    "prepare:submission": "node ../ops/relate/prepare-submission-demo.mjs",
+    "dev:submission": "node --env-file=.env.submission.local node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 3000",
+    "start:submission": "node --env-file=.env.submission.local node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000",
+    "lint:submission": "eslint --config eslint.graph.config.mjs src/lib/submission src/lib/supabase src/app/submission src/app/login src/app/api/sources/route.ts src/app/api/extract/route.ts src/app/api/approve/route.ts tests/submission*.test.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "@supabase/ssr": "^0.7.0",
+    "@supabase/supabase-js": "^2.49.1",
+    "@xyflow/react": "^13.0.3",
+    "mammoth": "^1.13.0",
+    "next": "16.4.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "unpdf": "^1.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "esbuild": "0.28.2",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "^16.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "4.1.12"
+  },
+  "license": "MIT"
+}
